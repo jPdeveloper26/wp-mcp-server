@@ -2,6 +2,8 @@
 
 A read-only [Model Context Protocol](https://modelcontextprotocol.io) server that lets Claude, or any MCP client, check on a WordPress and WooCommerce site: recent orders, products, plugins that need updates, and Site Health. It also includes a small agent that uses the server to answer questions on its own.
 
+Listed on the [Glama MCP directory](https://glama.ai/mcp/servers/jPdeveloper26/wp-mcp-server), where its tool definitions received an A grade for quality (December 2026).
+
 > **How this was built:** Juan Mojica chose the tools, the read-only and privacy rules, and the checks from his work maintaining WordPress and WooCommerce sites. Claude (Anthropic's AI model) wrote the code and tests, and Juan reviewed them.
 
 ```text
