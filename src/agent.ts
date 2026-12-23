@@ -57,6 +57,12 @@ try {
 
     console.log(`\n${result.answer}`);
     console.error(`\n${result.steps} step(s), stopped by ${result.stoppedBy}, ${result.usage.input_tokens} in / ${result.usage.output_tokens} out tokens`);
+} catch (error: unknown) {
+    const message = error instanceof Anthropic.APIError
+        ? `Claude API error ${error.status ?? ""}: ${error.error?.error?.message ?? error.message}`
+        : error instanceof Error ? error.message : String(error);
+    console.error(message);
+    process.exitCode = 1;
 } finally {
     await mcp.close();
 }
