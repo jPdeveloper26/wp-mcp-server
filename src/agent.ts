@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import Anthropic from "@anthropic-ai/sdk";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -47,6 +48,17 @@ try {
         maxSteps: Number(values["max-steps"]),
         tools: tools.map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema })),
         callTool: async (name, input) => {
+            // The person running the agent approves every change, not the model.
+            if (typeof input.confirmation_token === "string") {
+                const { confirmation_token: _token, ...args } = input;
+                const rl = createInterface({ input: process.stdin, output: process.stderr });
+                const answer = await rl.question(`\n  Apply ${name} ${JSON.stringify(args)}? (y/N) `);
+                rl.close();
+                if (answer.trim().toLowerCase() !== "y") {
+                    return { text: "The user declined this change. Don't try it again.", isError: true };
+                }
+            }
+
             const response = await mcp.callTool({ name, arguments: input });
             const content = Array.isArray(response.content) ? response.content : [];
             const text = content.map((part) => (part.type === "text" ? part.text : "")).join("\n");

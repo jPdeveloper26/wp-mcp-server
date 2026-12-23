@@ -1,6 +1,6 @@
 # wp-mcp-server
 
-A read-only [Model Context Protocol](https://modelcontextprotocol.io) server that lets Claude, or any MCP client, check on a WordPress and WooCommerce site: recent orders, products, plugins that need updates, and Site Health. It also includes a small agent that uses the server to answer questions on its own.
+A [Model Context Protocol](https://modelcontextprotocol.io) server that lets Claude, or any MCP client, check on a WordPress and WooCommerce site: recent orders, products, plugins that need updates, and Site Health. It is read-only by default. Three write tools (stock, draft posts, private order notes) can be turned on, and every change needs a preview and an approval first. It also includes a small agent that uses the server on its own.
 
 Listed on the [Glama MCP directory](https://glama.ai/mcp/servers/jPdeveloper26/wp-mcp-server), where its tool definitions received an A grade for quality (December 2026).
 
@@ -21,9 +21,21 @@ $ npm run agent -- "Which plugins need updates, and is anything wrong in Site He
 | `check_plugin_updates` | Installed plugins compared with their latest WordPress.org version |
 | `run_site_health` | WordPress Site Health checks: HTTPS, automatic updates, loopback requests, WordPress.org connection, authorization header |
 
+**Write tools**, only when `WP_ALLOW_WRITES=true`:
+
+| Tool | What it changes |
+|---|---|
+| `update_product_stock` | Sets one product's stock quantity |
+| `create_draft_post` | Creates a blog post as a draft, never published |
+| `add_order_note` | Adds a private note to an order; the customer isn't emailed |
+
 ## Safety decisions
 
-**Read-only by construction.** The WordPress client only has a `get()` method. There is no code path that sends POST, PUT or DELETE, so a confused model or a malicious instruction can't change the site. Every tool is also marked `readOnlyHint: true`, so MCP clients can show that to the user.
+**Read-only by default.** The read tools receive a client whose only public method is `get()`. The class that can send POST and PUT is created only when `WP_ALLOW_WRITES=true`, and only the write tools receive it. Read tools are marked `readOnlyHint: true` and write tools `readOnlyHint: false`, so MCP clients can tell them apart and ask before running a write.
+
+**Writes need a preview and an approval.** Calling a write tool without a `confirmation_token` changes nothing. It reads the current state and returns a preview ("Set stock for Mug from 12 to 3") plus a token. The change happens only on a second call with that token. The token is an HMAC of the exact tool name and arguments and expires after 5 minutes, so the model can't preview one change and then apply a different one. A token from another tool, with different arguments, or past its time is rejected. In the agent CLI, the person running it must type `y` before any confirmed call is sent.
+
+**Narrow, reversible writes.** Stock can be set but nothing can be deleted, posts are always created as drafts, and order notes are always private. Every applied change is appended to `logs/changes.jsonl`.
 
 **Least data.** Order results pass through a Zod schema that keeps only the fields the tools need. Customer names, emails, phone numbers and addresses never reach the model. Only the billing country is kept. A test checks this.
 
@@ -39,14 +51,18 @@ $ npm run agent -- "Which plugins need updates, and is anything wrong in Site He
 
 ```
 src/
-  config.ts       reads and checks .env
-  wp-client.ts    GET-only REST client with Basic auth, timeouts and clear errors
-  tools.ts        the six tools; Zod schemas trim and validate WordPress responses
-  server.ts       registers the tools on an MCP server
-  index.ts        stdio entry point for Claude Desktop, Claude Code or the MCP Inspector
-  agent-loop.ts   the agent loop: model call, tool calls, results, repeat
-  agent.ts        CLI that starts the server as an MCP client and runs the loop
-test/             18 tests with a fake WordPress; the server is tested through a real MCP client
+  config.ts         reads and checks .env
+  wp-client.ts      REST client with Basic auth, timeouts and clear errors; GET-only for reads,
+                    with a separate writer class for the write tools
+  tools.ts          the six read tools; Zod schemas trim and validate WordPress responses
+  write-tools.ts    previews and changes for the three write tools, plus the change log
+  confirmations.ts  signed, expiring confirmation tokens
+  server.ts         registers the tools on an MCP server
+  index.ts          stdio entry point for Claude Desktop, Claude Code or the MCP Inspector
+  agent-loop.ts     the agent loop: model call, tool calls, results, repeat
+  agent.ts          CLI that starts the server as an MCP client, runs the loop, and asks
+                    you before any change
+test/               26 tests with a fake WordPress; the server is tested through a real MCP client
 ```
 
 `check_plugin_updates` reads the installed plugins from `/wp/v2/plugins`, then looks each one up on the WordPress.org plugins API, the same API used in [wp-api-client](https://github.com/jPdeveloper26/wp-api-client). Plugins that aren't on WordPress.org, usually premium ones, are listed separately instead of being guessed at.
@@ -66,6 +82,8 @@ Requires Node.js 22.18 or newer, which runs TypeScript directly, and a WordPress
    npm test
    npm run inspect         # optional: try the tools in the MCP Inspector
    ```
+
+   To add the write tools, set `WP_ALLOW_WRITES=true` in `.env`. Try them on a test site first.
 
 3. Connect it to Claude Desktop by adding this to `claude_desktop_config.json`, with your own path:
 

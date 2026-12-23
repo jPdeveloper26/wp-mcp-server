@@ -61,4 +61,4 @@ export function fakeWordPress(overrides: Record<string, Route> = {}) {
     return { fetchImpl, requests };
 }
 
-export const config = { url: "http://demo.test", username: "admin", appPassword: "abcd efgh ijkl".replace(/\s+/g, "") };
+export const config = { url: "http://demo.test", username: "admin", appPassword: "abcd efgh ijkl".replace(/\s+/g, ""), allowWrites: false };

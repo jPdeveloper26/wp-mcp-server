@@ -35,7 +35,7 @@ describe("WordPressClient", () => {
 
     it("explains a missing WooCommerce route", async () => {
         const { fetchImpl } = fakeWordPress();
-        await assert.rejects(new WordPressClient(config, fetchImpl).get("/wc/v3/coupons"), /Is WooCommerce active/);
+        await assert.rejects(new WordPressClient(config, fetchImpl).get("/wc/v3/coupons"), /or WooCommerce isn.t active/);
     });
 });
 

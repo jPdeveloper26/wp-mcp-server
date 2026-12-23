@@ -2,6 +2,7 @@ export interface WpConfig {
     url: string;
     username: string;
     appPassword: string;
+    allowWrites: boolean;
 }
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): WpConfig {
@@ -21,5 +22,6 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WpConfig {
         url: url.origin + url.pathname.replace(/\/+$/, ""),
         username: env.WP_USERNAME!,
         appPassword: env.WP_APP_PASSWORD!.replace(/\s+/g, ""),
+        allowWrites: env.WP_ALLOW_WRITES === "true",
     };
 }
