@@ -27,6 +27,16 @@ export interface StockArgs { product_id: number; stock_quantity: number }
 export interface DraftArgs { title: string; content: string }
 export interface NoteArgs { order_id: number; note: string }
 
+export const ORDER_STATUSES = ["pending", "processing", "on-hold", "completed", "cancelled"] as const;
+export interface StatusArgs { order_id: number; status: (typeof ORDER_STATUSES)[number] }
+
+// WooCommerce's default emails for these status changes go to the customer.
+const CUSTOMER_EMAIL: Record<string, string> = {
+    processing: "WooCommerce normally emails the customer an order-processing message.",
+    completed: "WooCommerce normally emails the customer an order-completed message.",
+    "on-hold": "WooCommerce normally emails the customer an order-on-hold message.",
+};
+
 export async function previewStockUpdate(wp: WordPressClient, args: StockArgs) {
     const product = ProductStock.parse(await wp.get(`/wc/v3/products/${args.product_id}`));
     return {
@@ -66,4 +76,22 @@ export async function applyOrderNote(wp: WordPressWriter, args: NoteArgs) {
     const note = z.object({ id: z.number() })
         .parse(await wp.post(`/wc/v3/orders/${args.order_id}/notes`, { note: args.note, customer_note: false }));
     return { done: `Private note ${note.id} added to order ${args.order_id}.`, note_id: note.id };
+}
+
+export async function previewOrderStatus(wp: WordPressClient, args: StatusArgs) {
+    const order = OrderBasics.parse(await wp.get(`/wc/v3/orders/${args.order_id}`));
+    if (order.status === args.status) {
+        return { change: `Order #${order.number} is already ${order.status}. Applying would change nothing.`, current: { status: order.status } };
+    }
+    return {
+        change: `Change order #${order.number} from ${order.status} to ${args.status}.`,
+        current: { status: order.status },
+        proposed: { status: args.status },
+        customer_email: CUSTOMER_EMAIL[args.status] ?? "No customer email is expected for this status.",
+    };
+}
+
+export async function applyOrderStatus(wp: WordPressWriter, args: StatusArgs) {
+    const order = OrderBasics.parse(await wp.put(`/wc/v3/orders/${args.order_id}`, { status: args.status }));
+    return { done: `Order #${order.number} is now ${order.status}.`, order_id: order.id };
 }

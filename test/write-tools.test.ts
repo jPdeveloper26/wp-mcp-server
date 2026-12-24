@@ -14,6 +14,7 @@ function writableSite() {
         "/wp-json/wc/v3/products/7": () => ({ body: product }),
         "/wp-json/wp/v2/posts": () => ({ body: { id: 55, status: "draft", link: "http://demo.test/?p=55" } }),
         "/wp-json/wc/v3/orders/101/notes": () => ({ body: { id: 900 } }),
+        "/wp-json/wc/v3/orders/101": () => ({ body: { id: 101, number: "101", status: "on-hold" } }),
     });
     const methods: string[] = [];
     const tracking = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -39,19 +40,39 @@ async function connect(fetchImpl: typeof fetch, options: { writes: boolean; now?
 const text = (result: Awaited<ReturnType<Client["callTool"]>>) => (result.content as { text: string }[])[0]!.text;
 
 describe("write tools", () => {
-    it("are not registered unless writes are turned on", async () => {
-        const { client } = await connect(writableSite().fetchImpl, { writes: false });
-        const names = (await client.listTools()).tools.map((t) => t.name);
-        assert.equal(names.length, 6);
-        assert.ok(!names.includes("update_product_stock"));
-    });
+    const WRITE_TOOLS = ["update_product_stock", "create_draft_post", "add_order_note", "update_order_status"];
 
-    it("are registered, and not marked read-only, when writes are on", async () => {
+    it("are listed and not marked read-only", async () => {
         const { client } = await connect(writableSite().fetchImpl, { writes: true });
         const { tools } = await client.listTools();
-        const writeTools = tools.filter((t) => ["update_product_stock", "create_draft_post", "add_order_note"].includes(t.name));
-        assert.equal(writeTools.length, 3);
+        const writeTools = tools.filter((t) => WRITE_TOOLS.includes(t.name));
+        assert.equal(writeTools.length, 4);
         assert.ok(writeTools.every((t) => t.annotations?.readOnlyHint === false));
+    });
+
+    it("refuse every call when writes are off, without any request to WordPress", async () => {
+        const site = writableSite();
+        const { client } = await connect(site.fetchImpl, { writes: false });
+        assert.equal((await client.listTools()).tools.length, 10);
+        const result = await client.callTool({ name: "update_order_status", arguments: { order_id: 101, status: "processing" } });
+        assert.equal(result.isError, true);
+        assert.match(text(result), /turned off/);
+        assert.deepEqual(site.methods, []);
+    });
+
+    it("previews an order status change, including the customer email", async () => {
+        const site = writableSite();
+        const { client } = await connect(site.fetchImpl, { writes: true });
+        const body = JSON.parse(text(await client.callTool({ name: "update_order_status", arguments: { order_id: 101, status: "processing" } })));
+        assert.match(body.preview.change, /from on-hold to processing/);
+        assert.match(body.preview.customer_email, /emails the customer/);
+        assert.deepEqual(site.methods, ["GET /wp-json/wc/v3/orders/101"]);
+    });
+
+    it("does not allow refunded as a status", async () => {
+        const { client } = await connect(writableSite().fetchImpl, { writes: true });
+        const result = await client.callTool({ name: "update_order_status", arguments: { order_id: 101, status: "refunded" } });
+        assert.equal(result.isError, true);
     });
 
     it("first call only previews: nothing is written", async () => {

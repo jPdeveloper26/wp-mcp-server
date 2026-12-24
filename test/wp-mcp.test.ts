@@ -85,11 +85,17 @@ describe("MCP server", () => {
         return client;
     }
 
-    it("lists six tools, all marked read-only", async () => {
+    it("lists six read-only tools and four write tools", async () => {
         const client = await connect(fakeWordPress().fetchImpl);
         const { tools: listed } = await client.listTools();
-        assert.equal(listed.length, 6);
-        assert.ok(listed.every((tool) => tool.annotations?.readOnlyHint === true));
+        assert.equal(listed.length, 10);
+        assert.equal(listed.filter((tool) => tool.annotations?.readOnlyHint === true).length, 6);
+        assert.equal(listed.filter((tool) => tool.annotations?.readOnlyHint === false).length, 4);
+    });
+
+    it("tells clients how the server works", async () => {
+        const client = await connect(fakeWordPress().fetchImpl);
+        assert.match(client.getInstructions() ?? "", /WP_ALLOW_WRITES=true/);
     });
 
     it("returns tool results as JSON text", async () => {

@@ -1,6 +1,6 @@
 # wp-mcp-server
 
-A [Model Context Protocol](https://modelcontextprotocol.io) server that lets Claude, or any MCP client, check on a WordPress and WooCommerce site: recent orders, products, plugins that need updates, and Site Health. It is read-only by default. Three write tools (stock, draft posts, private order notes) can be turned on, and every change needs a preview and an approval first. It also includes a small agent that uses the server on its own.
+A [Model Context Protocol](https://modelcontextprotocol.io) server that lets Claude, or any MCP client, check on a WordPress and WooCommerce site: recent orders, products, plugins that need updates, and Site Health. It is read-only by default. Four write tools (stock, order status, draft posts, private order notes) can be turned on, and every change needs a preview and an approval first. It also includes a small agent that uses the server on its own.
 
 Listed on the [Glama MCP directory](https://glama.ai/mcp/servers/jPdeveloper26/wp-mcp-server), where its tool definitions received an A grade for quality (December 2026).
 
@@ -28,10 +28,11 @@ $ npm run agent -- "Which plugins need updates, and is anything wrong in Site He
 | `update_product_stock` | Sets one product's stock quantity |
 | `create_draft_post` | Creates a blog post as a draft, never published |
 | `add_order_note` | Adds a private note to an order; the customer isn't emailed |
+| `update_order_status` | Changes one order's status (no refunds); the preview says if WooCommerce will email the customer |
 
 ## Safety decisions
 
-**Read-only by default.** The read tools receive a client whose only public method is `get()`. The class that can send POST and PUT is created only when `WP_ALLOW_WRITES=true`, and only the write tools receive it. Read tools are marked `readOnlyHint: true` and write tools `readOnlyHint: false`, so MCP clients can tell them apart and ask before running a write.
+**Read-only by default.** The read tools receive a client whose only public method is `get()`. The class that can send POST and PUT is created only when `WP_ALLOW_WRITES=true`, and only the write tools receive it. The write tools are always listed, so a client can see what the server could do, but while writes are off there is no writer object and every call is refused before any request is sent. Read tools are marked `readOnlyHint: true` and write tools `readOnlyHint: false`, so MCP clients can tell them apart and ask before running a write. The server also sends MCP instructions that explain this to the client.
 
 **Writes need a preview and an approval.** Calling a write tool without a `confirmation_token` changes nothing. It reads the current state and returns a preview ("Set stock for Mug from 12 to 3") plus a token. The change happens only on a second call with that token. The token is an HMAC of the exact tool name and arguments and expires after 5 minutes, so the model can't preview one change and then apply a different one. A token from another tool, with different arguments, or past its time is rejected. In the agent CLI, the person running it must type `y` before any confirmed call is sent.
 
@@ -55,14 +56,14 @@ src/
   wp-client.ts      REST client with Basic auth, timeouts and clear errors; GET-only for reads,
                     with a separate writer class for the write tools
   tools.ts          the six read tools; Zod schemas trim and validate WordPress responses
-  write-tools.ts    previews and changes for the three write tools, plus the change log
+  write-tools.ts    previews and changes for the four write tools, plus the change log
   confirmations.ts  signed, expiring confirmation tokens
   server.ts         registers the tools on an MCP server
   index.ts          stdio entry point for Claude Desktop, Claude Code or the MCP Inspector
   agent-loop.ts     the agent loop: model call, tool calls, results, repeat
   agent.ts          CLI that starts the server as an MCP client, runs the loop, and asks
                     you before any change
-test/               26 tests with a fake WordPress; the server is tested through a real MCP client
+test/               29 tests with a fake WordPress; the server is tested through a real MCP client
 ```
 
 `check_plugin_updates` reads the installed plugins from `/wp/v2/plugins`, then looks each one up on the WordPress.org plugins API, the same API used in [wp-api-client](https://github.com/jPdeveloper26/wp-api-client). Plugins that aren't on WordPress.org, usually premium ones, are listed separately instead of being guessed at.
